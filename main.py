@@ -16,14 +16,18 @@ set_site_information(
         "runoff and compares sustainable drainage solutions."
     ),
     sources=(
-        "Drafter documentation. Runoff coefficients and solution costs "
-        "in this beginner version are illustrative example values, not "
-        "verified local engineering data."
+        "Drafter documentation; Time and Date climate information; "
+        "U.S. Environmental Protection Agency information about rain "
+        "gardens, permeable pavement, and green roofs. Costs and runoff "
+        "reduction percentages in this beginner version are illustrative."
     ),
     planning="See the planning document and website mock-up in the repository.",
     links=[
         "https://drafter-edu.github.io/drafter/",
-        "https://www.epa.gov/soakuptherain"
+        "https://www.timeanddate.com/weather/@5183803/climate",
+        "https://www.epa.gov/soakuptherain/soak-rain-rain-gardens",
+        "https://www.epa.gov/soakuptherain/soak-rain-permeable-pavement",
+        "https://www.epa.gov/soakuptherain/soak-rain-green-roofs"
     ]
 )
 
@@ -40,6 +44,7 @@ class Solution:
     reduction: float
     description: str
     environmental_benefit: str
+    learn_more_url: str
 
 
 @dataclass
@@ -49,6 +54,7 @@ class State:
     rainfall: float
     surface_type: str
     budget: float
+    urban_environment: str
     runoff_volume: float
     solutions: List[Solution]
     saved_solutions: List[Solution]
@@ -62,7 +68,7 @@ class State:
 GALLONS_PER_CUBIC_FOOT = 7.48052
 
 # These coefficients are simplified examples for a class project.
-# They should not be treated as site-specific engineering values.
+# They are not site-specific engineering values.
 RUNOFF_COEFFICIENTS = {
     "Concrete": 0.90,
     "Asphalt": 0.85,
@@ -71,30 +77,49 @@ RUNOFF_COEFFICIENTS = {
     "Soil": 0.30
 }
 
+RAINFALL_AVERAGE_URL = (
+    "https://www.timeanddate.com/weather/@5183803/climate"
+)
+
 
 def make_solutions() -> List[Solution]:
-    """Create the small example database of drainage solutions."""
+    """Create the example database of drainage solutions."""
     return [
         Solution(
             "Rain Garden",
             800.0,
             40.0,
-            "A planted area that collects and absorbs rainwater.",
-            "Can support pollinators and help filter some pollutants."
+            "A shallow planted area that collects runoff from roofs, "
+            "driveways, and other hard surfaces. Water slowly soaks "
+            "through the soil instead of flowing directly into drains.",
+            "Native plants can provide food and shelter for pollinators. "
+            "The soil and plant roots can also trap some pollutants "
+            "before the water moves into the ground.",
+            "https://www.epa.gov/soakuptherain/soak-rain-rain-gardens"
         ),
         Solution(
             "Permeable Pavement",
             1200.0,
             55.0,
-            "Pavement that lets water pass through into a stone base.",
-            "Can reduce surface runoff and support groundwater recharge."
+            "A type of pavement with spaces that allow rainwater to pass "
+            "through into a layer of stone underneath. It can be used "
+            "for places such as walkways, patios, and some driveways.",
+            "It reduces water collecting on paved surfaces and can help "
+            "rainwater soak into the ground. This can reduce runoff "
+            "flowing into storm drains.",
+            "https://www.epa.gov/soakuptherain/soak-rain-permeable-pavement"
         ),
         Solution(
             "Green Roof",
             2000.0,
             30.0,
-            "A roof covered with vegetation and a growing medium.",
-            "Can provide habitat, reduce roof temperatures, and retain rain."
+            "A roof system with plants and a growing layer installed "
+            "above a building's regular roof. It holds some rainfall "
+            "and releases the remaining water more slowly.",
+            "Plants can create habitat for insects and birds. A green "
+            "roof can also lower roof temperatures, provide insulation, "
+            "and reduce the amount of rainwater leaving the roof at once.",
+            "https://www.epa.gov/soakuptherain/soak-rain-green-roofs"
         )
     ]
 
@@ -118,6 +143,56 @@ def get_affordable_solutions(solutions: List[Solution],
     return affordable
 
 
+def get_match_score(solution: Solution,
+                    urban_environment: str) -> float:
+    """
+    Give each option a simple comparison score.
+
+    Runoff reduction is part of the score. The urban setting adds a
+    small preference for options that may fit that setting well.
+    This is a class-project guide, not an engineering assessment.
+    """
+    score = solution.reduction
+
+    if urban_environment == "Yes":
+        if solution.name == "Permeable Pavement":
+            score += 20
+        elif solution.name == "Green Roof":
+            score += 15
+        elif solution.name == "Rain Garden":
+            score += 5
+    else:
+        if solution.name == "Rain Garden":
+            score += 20
+        elif solution.name == "Permeable Pavement":
+            score += 5
+
+    return score
+
+
+def rank_solutions(solutions: List[Solution],
+                   urban_environment: str) -> List[Solution]:
+    """Return affordable solutions from the strongest match to lowest."""
+    ranked = []
+
+    # Make a separate list so the original solution database stays intact.
+    for solution in solutions:
+        ranked.append(solution)
+
+    # Simple selection sort keeps the ranking logic beginner-friendly.
+    for i in range(len(ranked)):
+        best_index = i
+        for j in range(i + 1, len(ranked)):
+            if get_match_score(
+                ranked[j], urban_environment
+            ) > get_match_score(ranked[best_index], urban_environment):
+                best_index = j
+
+        ranked[i], ranked[best_index] = ranked[best_index], ranked[i]
+
+    return ranked
+
+
 def find_solution(solutions: List[Solution],
                   solution_name: str) -> Optional[Solution]:
     """Find a solution by name; return None when no match is found."""
@@ -138,6 +213,8 @@ def index(state: State) -> Page:
         Header("Stormwater Solutions"),
         "Calculate estimated runoff from your property.",
         "Then compare practical ways to reduce that runoff.",
+        "The calculator uses your budget and whether you live in an "
+        "urban environment to help rank the options.",
         Header("Get Started", 2),
         Button("Open the Runoff Calculator", "calculator"),
         Button("Compare Drainage Solutions", "compare_solutions"),
@@ -157,12 +234,23 @@ def calculator(state: State) -> Page:
         TextBox("area", state.property_area, kind="number"),
         "Rainfall (inches):",
         TextBox("rainfall", state.rainfall, kind="number"),
+        "You can use local climate averages instead of researching "
+        "rainfall on your own:",
+        Link("View local rainfall averages", RAINFALL_AVERAGE_URL),
         "Main surface type:",
         SelectBox(
             "surface",
             ["Concrete", "Asphalt", "Roof", "Grass", "Soil"],
             state.surface_type
         ),
+        "Do you live in an urban environment?",
+        SelectBox(
+            "urban_environment",
+            ["No", "Yes"],
+            state.urban_environment
+        ),
+        "Urban areas often have more buildings and paved surfaces, "
+        "so available space can affect which solution is practical.",
         "Maximum budget for a solution ($):",
         TextBox("budget", state.budget, kind="number"),
         Button("Calculate Runoff", "calculate_runoff_route"),
@@ -173,6 +261,7 @@ def calculator(state: State) -> Page:
 @route
 def calculate_runoff_route(state: State, area: float,
                             rainfall: float, surface: str,
+                            urban_environment: str,
                             budget: float) -> Page:
     """Validate the inputs, update state, and calculate runoff."""
     if area <= 0:
@@ -207,9 +296,18 @@ def calculate_runoff_route(state: State, area: float,
             Button("Return to Calculator", "calculator")
         ])
 
+    if urban_environment not in ["Yes", "No"]:
+        state.message = "Please select Yes or No for the urban question."
+        return Page(state, [
+            Header("Input Error"),
+            state.message,
+            Button("Return to Calculator", "calculator")
+        ])
+
     state.property_area = area
     state.rainfall = rainfall
     state.surface_type = surface
+    state.urban_environment = urban_environment
     state.budget = budget
     state.runoff_volume = calculate_runoff(area, rainfall, surface)
     state.message = "Your runoff estimate is ready."
@@ -225,6 +323,7 @@ def results(state: State) -> Page:
         "Property area: " + str(state.property_area) + " square feet",
         "Rainfall: " + str(state.rainfall) + " inches",
         "Surface type: " + state.surface_type,
+        "Urban environment: " + state.urban_environment,
         Header(
             str(round(state.runoff_volume, 1)) + " gallons estimated runoff",
             2
@@ -238,23 +337,38 @@ def results(state: State) -> Page:
 
 @route
 def compare_solutions(state: State) -> Page:
-    """Loop through the solution database and show affordable options."""
+    """Show affordable options ranked for the user's setting."""
     affordable = get_affordable_solutions(
         state.solutions, state.budget
     )
+    ranked = rank_solutions(
+        affordable, state.urban_environment
+    )
 
     content = [
-        Header("Compare Drainage Solutions"),
+        Header("Your Recommended Drainage Solutions"),
         "Your budget: $" + str(round(state.budget, 2)),
-        "Costs and reduction percentages are example values."
+        "Urban environment: " + state.urban_environment,
+        "Options are ranked using example runoff-reduction values and "
+        "a simple urban-setting preference."
     ]
 
-    if len(affordable) == 0:
+    if len(ranked) == 0:
         content.append("No example solutions fit this budget.")
         content.append("Return to the calculator to change your budget.")
     else:
-        for solution in affordable:
-            content.append(Header(solution.name, 2))
+        best_solution = ranked[0]
+        content.append(Header("Best Match: " + best_solution.name, 2))
+        content.append(
+            "This option ranked first based on the comparison score "
+            "and your selected environment."
+        )
+
+        for i in range(len(ranked)):
+            solution = ranked[i]
+            content.append(Header(
+                str(i + 1) + ". " + solution.name, 2
+            ))
             content.append(
                 "Estimated cost: $" + str(round(solution.cost, 2))
             )
@@ -267,12 +381,21 @@ def compare_solutions(state: State) -> Page:
                 "Environmental benefit: "
                 + solution.environmental_benefit
             )
+            content.append(Link(
+                "Learn more from the EPA",
+                solution.learn_more_url
+            ))
             content.append(Button(
                 "Save " + solution.name,
                 "save_solution",
                 [("solution_name", solution.name)]
             ))
 
+    content.append(
+        "The ranking is a starting point, not a final design decision. "
+        "Available space, soil, roof structure, drainage rules, and "
+        "installation needs should also be checked."
+    )
     content.append(Button("View Saved Solutions", "saved_plans"))
     content.append(Button("Back to Results", "results"))
     content.append(Button("Back Home", "index"))
@@ -318,6 +441,11 @@ def saved_plans(state: State) -> Page:
                 "Estimated runoff reduction: "
                 + str(solution.reduction) + "%"
             )
+            content.append(solution.environmental_benefit)
+            content.append(Link(
+                "Learn more from the EPA",
+                solution.learn_more_url
+            ))
             content.append(Button(
                 "Remove " + solution.name,
                 "remove_solution",
@@ -351,26 +479,48 @@ def about(state: State) -> Page:
         "Stormwater Solutions is an educational project about runoff.",
         "It estimates runoff and compares several sustainable drainage "
         "options using a small collection of example data.",
-        "Actual costs and performance depend on soil, design, location, "
-        "maintenance, and other site conditions.",
+        "The calculator uses a local climate page as a rainfall reference. "
+        "Enter the rainfall amount you want to estimate; the website does "
+        "not automatically import weather data.",
+        "Costs and performance are examples. Actual results depend on "
+        "soil, design, location, maintenance, and other site conditions.",
         Button("Back Home", "index")
     ])
 
 
 @route
 def learn(state: State) -> Page:
-    """Explain why runoff happens and introduce three solutions."""
+    """Explain runoff and introduce the three solutions with EPA links."""
     return Page(state, [
         Header("Learn About Stormwater"),
         Header("Why does runoff happen?", 2),
-        "Hard surfaces such as roofs and pavement prevent rainwater "
-        "from soaking into the ground.",
-        Header("Rain gardens", 2),
-        "Rain gardens collect runoff and allow it to soak into soil.",
-        Header("Permeable pavement", 2),
-        "Permeable pavement lets water pass through into a stone base.",
-        Header("Green roofs", 2),
-        "Green roofs use plants and growing media to hold some rainfall.",
+        "Hard surfaces such as roofs, roads, and parking lots prevent "
+        "rainwater from soaking into the ground. The water can flow "
+        "into storm drains and nearby waterways.",
+        Header("Rain Gardens", 2),
+        "Rain gardens are planted areas that collect water and let it "
+        "soak into the soil. Their plants can support pollinators, "
+        "and the soil can filter some pollutants.",
+        Link(
+            "EPA: Learn about rain gardens",
+            "https://www.epa.gov/soakuptherain/soak-rain-rain-gardens"
+        ),
+        Header("Permeable Pavement", 2),
+        "Permeable pavement allows water to pass through the surface "
+        "and into a stone layer below. It can reduce standing water "
+        "and the amount of runoff entering storm drains.",
+        Link(
+            "EPA: Learn about permeable pavement",
+            "https://www.epa.gov/soakuptherain/soak-rain-permeable-pavement"
+        ),
+        Header("Green Roofs", 2),
+        "Green roofs add plants and growing material to a roof. They "
+        "can hold some rainwater, provide habitat, and help lower "
+        "roof temperatures.",
+        Link(
+            "EPA: Learn about green roofs",
+            "https://www.epa.gov/soakuptherain/soak-rain-green-roofs"
+        ),
         Button("Compare Solutions", "compare_solutions"),
         Button("Back Home", "index")
     ])
@@ -395,9 +545,22 @@ def test_get_affordable_solutions() -> None:
         assert solution.cost <= 1000
 
 
+def test_rank_solutions() -> None:
+    """Check that ranking returns every option and uses the urban setting."""
+    example_solutions = make_solutions()
+    urban_ranked = rank_solutions(example_solutions, "Yes")
+    nonurban_ranked = rank_solutions(example_solutions, "No")
+
+    assert len(urban_ranked) == 3
+    assert len(nonurban_ranked) == 3
+    assert urban_ranked[0].name == "Permeable Pavement"
+    assert nonurban_ranked[0].name == "Rain Garden"
+
+
 # Run helper tests before starting the website.
 test_calculate_runoff()
 test_get_affordable_solutions()
+test_rank_solutions()
 
 
 # Start the Drafter website.
@@ -406,9 +569,9 @@ start_server(State(
     rainfall=1.0,
     surface_type="Concrete",
     budget=1500.0,
+    urban_environment="No",
     runoff_volume=0.0,
     solutions=make_solutions(),
     saved_solutions=[],
     message="Welcome! Enter your property information to begin."
 ))
-
